@@ -109,9 +109,6 @@ int main() {
   for (std::size_t i = skip; i < inChain->GetEntries(); i++) {
     inChain->GetEntry(i);
 
-    if (detEvent->st_ev_buffer.size() < 2) {
-      continue;
-    }
     totEntries++;
     outDetEvent.trg_n = detEvent->trg_n;
     outDetEvent.ts_begin = detEvent->ts_begin;
@@ -120,46 +117,10 @@ int main() {
 
     std::vector<ApollonIo::StaveEvent> outStaveEvents;
     outStaveEvents.reserve(detEvent->st_ev_buffer.size());
-    // int requiredStaveId = 0;
-    // int requiredStaveSize = 1;
-    // int requiredChipSize = 4;
+    int requiredStaveId = 1;
+    int requiredStaveSize = 1;
+    int requiredChipSize = 5;
 
-    if (detEvent->st_ev_buffer.at(0).trg_n !=
-        detEvent->st_ev_buffer.at(1).trg_n) {
-      totErr++;
-      // std::cout << "ERROR: " << detEvent->st_ev_buffer.at(0).trg_n << " -- "
-      //           << detEvent->st_ev_buffer.at(1).trg_n << ": "
-      //           << detEvent->run_number << ", " << detEvent->trg_n << ", "
-      //           << std::abs((double)detEvent->st_ev_buffer.at(0).ts_begin -
-      //                       (double)detEvent->st_ev_buffer.at(1).ts_begin) /
-      //                  1e6
-      //           << ", "
-      //           << std::abs((double)detEvent->st_ev_buffer.at(0).ts_end -
-      //                       (double)detEvent->st_ev_buffer.at(0).ts_begin) /
-      //                  1e6
-      //           << ", "
-      //           << std::abs((double)detEvent->st_ev_buffer.at(1).ts_end -
-      //                       (double)detEvent->st_ev_buffer.at(1).ts_begin) /
-      //                  1e6
-      //           << "\n";
-      continue;
-    } else {
-      std::cout << "PASSED: " << detEvent->st_ev_buffer.at(0).trg_n << " -- "
-                << detEvent->st_ev_buffer.at(1).trg_n << ": "
-                << detEvent->run_number << ", " << detEvent->trg_n << ", "
-                << std::abs((double)detEvent->st_ev_buffer.at(0).ts_begin -
-                            (double)detEvent->st_ev_buffer.at(1).ts_begin) /
-                       1e6
-                << ", "
-                << std::abs((double)detEvent->st_ev_buffer.at(0).ts_end -
-                            (double)detEvent->st_ev_buffer.at(0).ts_begin) /
-                       1e6
-                << ", "
-                << std::abs((double)detEvent->st_ev_buffer.at(1).ts_end -
-                            (double)detEvent->st_ev_buffer.at(1).ts_begin) /
-                       1e6
-                << "\n";
-    }
     for (const auto &staveEv : detEvent->st_ev_buffer) {
       int staveId = 0;
       if (detEvent->run_number <= 169) {
@@ -168,12 +129,12 @@ int main() {
         staveId = (staveEv.stave_id == 0) ? 1 : 0;
       }
 
-      // if (staveId != requiredStaveId) {
-      //   continue;
-      // }
-      // if (staveEv.ch_ev_buffer.size() != requiredChipSize) {
-      //   continue;
-      // }
+      if (staveId != requiredStaveId) {
+        continue;
+      }
+      if (staveEv.ch_ev_buffer.size() != requiredChipSize) {
+        continue;
+      }
       ApollonIo::StaveEvent outStaveEvent;
 
       outStaveEvent.stave_id = staveId;
@@ -215,18 +176,13 @@ int main() {
         outChipEvent.hits = getClusters(hits);
         outChipEvents.push_back(std::move(outChipEvent));
       }
-      // if (outChipEvents.size() != requiredChipSize) {
-      //   continue;
-      // }
-      if (staveId == 0 && outChipEvents.size() != 4) {
-        continue;
-      } else if (staveId == 1 && outChipEvents.size() != 5) {
+      if (outChipEvents.size() != requiredChipSize) {
         continue;
       }
       outStaveEvent.ch_ev_buffer = outChipEvents;
       outStaveEvents.push_back(std::move(outStaveEvent));
     }
-    if (outStaveEvents.size() < 2) {
+    if (outStaveEvents.empty()) {
       continue;
     }
     outDetEvent.st_ev_buffer = outStaveEvents;
@@ -237,8 +193,6 @@ int main() {
       std::cout << i << "/" << inChain->GetEntries() << "\n";
     }
   }
-
-  std::cout << "\n\n\nTOT ERR " << totErr << "/" << totEntries << "\n\n\n";
 
   TCanvas *c1 = new TCanvas("c1", "c1", 800, 800);
   rawOcc->Draw("hist");
