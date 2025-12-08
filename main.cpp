@@ -16,23 +16,32 @@
 int main() {
   std::vector<std::string> inPaths = {
       "/home/romanurmanov/work/Apollon/eudaq_data/raw/Apollon_cosmic_runs/"
-      "data_Run167_Nov18_19/ev_data/tree_11_18_2025_20_03_17_Run167_1.root"};
+      "data_Run167_Nov18_19/ev_data",
+      "/home/romanurmanov/work/Apollon/eudaq_data/raw/Apollon_cosmic_runs/"
+      "data_Run169_Nov19_21/ev_data",
+      "/home/romanurmanov/work/Apollon/eudaq_data/raw/Apollon_cosmic_runs/"
+      "data_Run172_Nov21_24/ev_data",
+      "/home/romanurmanov/work/Apollon/eudaq_data/raw/Apollon_cosmic_runs/"
+      "data_Run173_Nov24_25/ev_data",
+      "/home/romanurmanov/work/Apollon/eudaq_data/raw/Apollon_cosmic_runs/"
+      "data_Run175_Nov25_26/ev_data"};
   std::string treeName = "MyTree";
-  // TChain *inChain = new TChain(treeName.c_str(), treeName.c_str());
-  // for (const auto &inPath : inPaths) {
-  //   for (const auto &entry : std::filesystem::directory_iterator(inPath)) {
-  //     if (!entry.is_regular_file() || entry.path().extension() != ".root") {
-  //       continue;
-  //     }
-  //     inChain->Add(entry.path().c_str());
-  //   }
-  // }
 
-  TFile *inFile = new TFile(inPaths.at(0).c_str());
-  TTree *inChain = (TTree *)inFile->Get(treeName.c_str());
+  TChain *inChain = new TChain(treeName.c_str(), treeName.c_str());
+  for (const auto &inPath : inPaths) {
+    for (const auto &entry : std::filesystem::directory_iterator(inPath)) {
+      if (!entry.is_regular_file() || entry.path().extension() != ".root") {
+        continue;
+      }
+      inChain->Add(entry.path().c_str());
+    }
+  }
 
-  std::string outPath =
-      "/home/romanurmanov/work/Apollon/eudaq_data/processed/test-tree.root";
+  // TFile *inFile = new TFile(inPaths.at(0).c_str());
+  // TTree *inChain = (TTree *)inFile->Get(treeName.c_str());
+
+  std::string outPath = "/home/romanurmanov/work/Apollon/eudaq_data/processed/"
+                        "tree_Run175.root";
   TFile *outFile = new TFile(outPath.c_str(), "RECREATE");
   TTree *outTree = new TTree("MyTree", "MyTree");
 
@@ -60,9 +69,15 @@ int main() {
   for (std::size_t i = skip; i < inChain->GetEntries(); i++) {
     inChain->GetEntry(i);
     for (const auto &staveEv : detEvent->st_ev_buffer) {
+      int staveId = 0;
+      if (detEvent->run_number <= 169) {
+        staveId = staveEv.stave_id;
+      } else {
+        staveId = (staveEv.stave_id == 0) ? 1 : 0;
+      }
+
       for (const auto &chipEv : staveEv.ch_ev_buffer) {
-        int id =
-            100 * detEvent->run_number + 10 * staveEv.stave_id + chipEv.chip_id;
+        int id = 100 * detEvent->run_number + 10 * staveId + chipEv.chip_id;
         norms[id]++;
         meanHitCounts[id] += chipEv.hits.size();
         mean2HitCounts[id] += chipEv.hits.size() * chipEv.hits.size();
@@ -83,27 +98,21 @@ int main() {
       if (count > 1e4) {
         noisyPixels[id].insert(hit);
       }
-      if ((count - mean) / std > 2) {
+      if ((count - mean) / std > 3) {
         noisyPixels[id].insert(hit);
       }
     }
   }
 
+  int totErr = 0;
+  int totEntries = 0;
   for (std::size_t i = skip; i < inChain->GetEntries(); i++) {
     inChain->GetEntry(i);
 
-    // if (detEvent->st_ev_buffer.size() < 2) {
-    //   continue;
-    // }
-    // if (detEvent->st_ev_buffer.at(0).ch_ev_buffer.size() < 5 ||
-    //     detEvent->st_ev_buffer.at(1).ch_ev_buffer.size() < 5) {
-    //   continue;
-    // }
-
-    if (detEvent->st_ev_buffer.begin()->ch_ev_buffer.size() < 4) {
+    if (detEvent->st_ev_buffer.size() < 2) {
       continue;
     }
-
+    totEntries++;
     outDetEvent.trg_n = detEvent->trg_n;
     outDetEvent.ts_begin = detEvent->ts_begin;
     outDetEvent.ts_end = detEvent->ts_end;
@@ -111,21 +120,67 @@ int main() {
 
     std::vector<ApollonIo::StaveEvent> outStaveEvents;
     outStaveEvents.reserve(detEvent->st_ev_buffer.size());
+    // int requiredStaveId = 0;
+    // int requiredStaveSize = 1;
+    // int requiredChipSize = 4;
+
+    if (detEvent->st_ev_buffer.at(0).trg_n !=
+        detEvent->st_ev_buffer.at(1).trg_n) {
+      totErr++;
+      // std::cout << "ERROR: " << detEvent->st_ev_buffer.at(0).trg_n << " -- "
+      //           << detEvent->st_ev_buffer.at(1).trg_n << ": "
+      //           << detEvent->run_number << ", " << detEvent->trg_n << ", "
+      //           << std::abs((double)detEvent->st_ev_buffer.at(0).ts_begin -
+      //                       (double)detEvent->st_ev_buffer.at(1).ts_begin) /
+      //                  1e6
+      //           << ", "
+      //           << std::abs((double)detEvent->st_ev_buffer.at(0).ts_end -
+      //                       (double)detEvent->st_ev_buffer.at(0).ts_begin) /
+      //                  1e6
+      //           << ", "
+      //           << std::abs((double)detEvent->st_ev_buffer.at(1).ts_end -
+      //                       (double)detEvent->st_ev_buffer.at(1).ts_begin) /
+      //                  1e6
+      //           << "\n";
+      continue;
+    } else {
+      std::cout << "PASSED: " << detEvent->st_ev_buffer.at(0).trg_n << " -- "
+                << detEvent->st_ev_buffer.at(1).trg_n << ": "
+                << detEvent->run_number << ", " << detEvent->trg_n << ", "
+                << std::abs((double)detEvent->st_ev_buffer.at(0).ts_begin -
+                            (double)detEvent->st_ev_buffer.at(1).ts_begin) /
+                       1e6
+                << ", "
+                << std::abs((double)detEvent->st_ev_buffer.at(0).ts_end -
+                            (double)detEvent->st_ev_buffer.at(0).ts_begin) /
+                       1e6
+                << ", "
+                << std::abs((double)detEvent->st_ev_buffer.at(1).ts_end -
+                            (double)detEvent->st_ev_buffer.at(1).ts_begin) /
+                       1e6
+                << "\n";
+    }
     for (const auto &staveEv : detEvent->st_ev_buffer) {
-      if (staveEv.stave_id != 0) {
-        continue;
+      int staveId = 0;
+      if (detEvent->run_number <= 169) {
+        staveId = staveEv.stave_id;
+      } else {
+        staveId = (staveEv.stave_id == 0) ? 1 : 0;
       }
-      if (staveEv.ch_ev_buffer.size() != 4) {
-        continue;
-      }
+
+      // if (staveId != requiredStaveId) {
+      //   continue;
+      // }
+      // if (staveEv.ch_ev_buffer.size() != requiredChipSize) {
+      //   continue;
+      // }
       ApollonIo::StaveEvent outStaveEvent;
 
-      outStaveEvent.stave_id = staveEv.stave_id;
+      outStaveEvent.stave_id = staveId;
       std::vector<ApollonIo::ChipEvent> outChipEvents;
       outChipEvents.reserve(staveEv.ch_ev_buffer.size());
       for (const auto &chipEv : staveEv.ch_ev_buffer) {
-        int id =
-            100 * detEvent->run_number + 10 * staveEv.stave_id + chipEv.chip_id;
+        int id = 100 * detEvent->run_number + 10 * staveId + chipEv.chip_id;
         ApollonIo::ChipEvent outChipEvent;
 
         // ALPIDE readout flags
@@ -160,13 +215,18 @@ int main() {
         outChipEvent.hits = getClusters(hits);
         outChipEvents.push_back(std::move(outChipEvent));
       }
-      if (outChipEvents.size() < 4) {
+      // if (outChipEvents.size() != requiredChipSize) {
+      //   continue;
+      // }
+      if (staveId == 0 && outChipEvents.size() != 4) {
+        continue;
+      } else if (staveId == 1 && outChipEvents.size() != 5) {
         continue;
       }
       outStaveEvent.ch_ev_buffer = outChipEvents;
       outStaveEvents.push_back(std::move(outStaveEvent));
     }
-    if (outStaveEvents.size() < 1) {
+    if (outStaveEvents.size() < 2) {
       continue;
     }
     outDetEvent.st_ev_buffer = outStaveEvents;
@@ -177,6 +237,8 @@ int main() {
       std::cout << i << "/" << inChain->GetEntries() << "\n";
     }
   }
+
+  std::cout << "\n\n\nTOT ERR " << totErr << "/" << totEntries << "\n\n\n";
 
   TCanvas *c1 = new TCanvas("c1", "c1", 800, 800);
   rawOcc->Draw("hist");
